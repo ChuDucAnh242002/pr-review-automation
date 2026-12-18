@@ -1,0 +1,74 @@
+name: Poll DiyazY PRs
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Discover work without AI, publication, or state updates
+        type: boolean
+        default: true
+
+permissions: {}
+concurrency:
+  group: external-pr-review
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: >-
+      github.repository == 'ChuDucAnh242002/pr-review-automation' &&
+      (vars.REVIEW_ENABLED == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      found: ${{ steps.select.outputs.found }}
+      pr_number: ${{ steps.select.outputs.pr_number }}
+      head_sha: ${{ steps.select.outputs.head_sha }}
+      base_sha: ${{ steps.select.outputs.base_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Require credentials for live reviews
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          REVIEW_GITHUB_TOKEN: ${{ secrets.REVIEW_GITHUB_TOKEN }}
+        run: |
+          test -n "$COPILOT_GITHUB_TOKEN" || { echo "::error::Set COPILOT_GITHUB_TOKEN before enabling live reviews"; exit 1; }
+          test -n "$REVIEW_GITHUB_TOKEN" || { echo "::error::Set REVIEW_GITHUB_TOKEN before enabling live reviews"; exit 1; }
+      - name: Select one unreviewed snapshot
+        id: select
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: node scripts/review-control.mjs select
+
+  review:
+    needs: select
+    if: >-
+      needs.select.outputs.found == 'true' &&
+      !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/review-pr.lock.yml
+    with:
+      pr_number: ${{ needs.select.outputs.pr_number }}
+      head_sha: ${{ needs.select.outputs.head_sha }}
+      base_sha: ${{ needs.select.outputs.base_sha }}
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+      REVIEW_GITHUB_TOKEN: ${{ secrets.REVIEW_GITHUB_TOKEN }}
