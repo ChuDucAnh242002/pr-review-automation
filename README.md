@@ -72,7 +72,12 @@ In Actions, run **Poll DiyazY PRs** with **dry_run=true** first. This checks liv
 discovery without AI, public comments, or state changes; it does not verify
 Copilot inference or publishing-token permissions.
 
-Then enable the repository Actions variable `REVIEW_ENABLED=true`:
+For a one-time live pilot, manually run the same workflow with **dry_run=false**.
+This explicitly authorizes one live investigation and possible review
+publication, even while `REVIEW_ENABLED=false`. The schedule stays disabled.
+
+After a successful pilot, enable automatic polling with the repository Actions
+variable `REVIEW_ENABLED=true`:
 
 ```sh
 gh api --method POST repos/ChuDucAnh242002/pr-review-automation/actions/variables \
@@ -80,8 +85,9 @@ gh api --method POST repos/ChuDucAnh242002/pr-review-automation/actions/variable
 ```
 
 If that variable already exists, use `--method PATCH` with
-`.../actions/variables/REVIEW_ENABLED` instead. To stop new live reviews, set it
-to `false`; cancel running workflow runs separately. The existing local
+`.../actions/variables/REVIEW_ENABLED` instead. To stop scheduled live reviews,
+set it to `false`; explicit manual live runs remain available. Cancel running
+workflow runs separately. The existing local
 `pr-reviewer` service is independent and remains disabled.
 
 ## Cost controls

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Discover work without AI, publication, or state updates
+        description: "True: discovery only. False: one live review, even when the schedule is disabled."
         type: boolean
         default: true
 
@@ -18,8 +18,7 @@ jobs:
   select:
     if: >-
       github.repository == 'ChuDucAnh242002/pr-review-automation' &&
-      (vars.REVIEW_ENABLED == 'true' ||
-       (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+      (vars.REVIEW_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
