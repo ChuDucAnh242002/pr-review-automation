@@ -204,9 +204,7 @@ file/line evidence in the review body.
 If there are findings, call `submit_pull_request_review` exactly once with event
 `COMMENT`. Include the areas examined, exact commits, commands actually run and
 their results, and residual validation limits. Identify the review as
-AI-assisted and include this exact provenance marker in its body:
-
-`<!-- external-pr-review:${{ inputs.pr_number }}:${{ inputs.head_sha }}:${{ inputs.base_sha }} -->`
+AI-assisted. The trusted publication guard adds the snapshot provenance marker.
 
 Then call `record_review` once with outcome `findings` and an accurate validation
 summary.

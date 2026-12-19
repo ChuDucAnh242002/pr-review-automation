@@ -159,20 +159,31 @@ test('incomplete or conflicting output cannot be published or checkpointed', () 
   assert.throws(() => validateOutput({ items: [] }, expected), /Exactly one/);
 });
 
-test('publication refuses approval events, missing provenance, duplicate records and empty inline findings', () => {
+test('publication refuses approval events, empty review bodies, duplicate records and empty inline findings', () => {
   const expected = snapshot(pr());
   const approval = output('findings');
   approval.items[1].event = 'APPROVE';
   assert.throws(() => validateOutput(approval, expected), /COMMENT/);
-  const unmarked = output('findings');
-  unmarked.items[1].body = summary;
-  assert.throws(() => validateOutput(unmarked, expected), /snapshot-marked/);
+  const empty = output('findings');
+  empty.items[1].body = ' ';
+  assert.throws(() => validateOutput(empty, expected), /non-empty/);
   const duplicate = output();
   duplicate.items.push(duplicate.items[1]);
   assert.throws(() => validateOutput(duplicate, expected), /Exactly one/);
   const noInline = output('findings');
   noInline.items.shift();
   assert.throws(() => validateOutput(noInline, expected), /inline comments/);
+});
+
+test('trusted publication guard adds provenance to agent reviews without duplicating an existing marker', async () => {
+  const expected = snapshot(pr());
+  const api = new FakeGitHub();
+  const result = output('findings');
+  result.items[1].body = summary;
+  await guard(api, expected, result);
+  assert.equal(result.items[1].body, `${summary}\n\n${marker(expected)}`);
+  await guard(api, expected, result);
+  assert.equal(result.items[1].body, `${summary}\n\n${marker(expected)}`);
 });
 
 test('collector failures and rejected output cannot hide behind otherwise complete findings', () => {

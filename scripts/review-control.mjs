@@ -1,4 +1,4 @@
-import { appendFile, readFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 export const AUTOMATION = 'ChuDucAnh242002/pr-review-automation';
@@ -57,7 +57,7 @@ export function key(value) {
 }
 
 export function marker(value) {
-  return `<!-- external-pr-review:${key(value)} -->`;
+  return `External review snapshot: \`${key(value)}\``;
 }
 
 export function eligible(pr) {
@@ -176,8 +176,8 @@ export function validateOutput(output, expected) {
       throw new Error('Clean reviews require one noop and no public review/comments');
     }
   } else if (reviews.length !== 1 || comments.length < 1 || comments.length > 10 || noops.length ||
-      reviews[0].event !== 'COMMENT' || !reviews[0].body?.includes(marker(expected))) {
-    throw new Error('Findings require 1-10 inline comments and one attributed, snapshot-marked COMMENT review');
+      reviews[0].event !== 'COMMENT' || typeof reviews[0].body !== 'string' || !reviews[0].body.trim()) {
+    throw new Error('Findings require 1-10 inline comments and one non-empty COMMENT review');
   }
   return record;
 }
@@ -189,6 +189,10 @@ export async function guard(api, expected, output) {
   assertCurrent(await api.request(`repos/${TARGET}/pulls/${expected.number}`), expected);
   const reviews = await api.pages(`repos/${TARGET}/pulls/${expected.number}/reviews`);
   if (priorReview(reviews, expected)) throw new Error('Snapshot already has a published review; next poll will reconcile it');
+  const review = output.items.find(item => item.type === 'submit_pull_request_review');
+  if (review && !review.body.includes(marker(expected))) {
+    review.body += `\n\n${marker(expected)}`;
+  }
 }
 
 export async function checkpoint(stateApi, targetApi, expected, output, counts) {
@@ -224,6 +228,7 @@ async function main(mode, env) {
   const output = JSON.parse(await readFile(env.GH_AW_AGENT_OUTPUT, 'utf8'));
   if (mode === 'guard') {
     await guard(new GitHub(env.REVIEW_GITHUB_TOKEN), expected, output);
+    await writeFile(env.GH_AW_AGENT_OUTPUT, JSON.stringify(output));
     console.log('Review output and live PR snapshot validated before publication');
   } else if (mode === 'checkpoint') {
     const record = await checkpoint(new GitHub(env.GITHUB_TOKEN), new GitHub(env.REVIEW_GITHUB_TOKEN), expected, output, {
