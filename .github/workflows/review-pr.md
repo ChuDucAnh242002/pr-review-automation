@@ -158,8 +158,12 @@ changes, merge, or contact unrelated external services.
 ## Validation
 
 PR-controlled code and dependency installation run only through sandboxed shell
-tools, never host workflow steps. Do not modify tracked files or implement fixes.
-Temporary reproductions and outputs may be written under `/tmp`.
+tools, never host workflow steps. The provided shell tool already executes
+inside the workflow's AWF container sandbox, not directly on the runner host;
+you do not need to launch a nested container to run focused checks. If that
+environment is unavailable, report the limitation instead of bypassing it.
+Do not modify tracked files or implement fixes. Temporary reproductions and
+outputs may be written under `/tmp`.
 
 Read manifests and CI configuration before choosing commands. Install only the
 dependencies necessary for focused validation.
