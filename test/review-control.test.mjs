@@ -21,7 +21,7 @@ function pr(number = 1) {
 function output(outcome = 'clean', expected = snapshot(pr())) {
   const record = { type: 'record_review', outcome, summary };
   return { items: outcome === 'clean' ? [
-    { type: 'noop', message: summary }, record,
+    { type: 'submit_pull_request_review', event: 'COMMENT', body: `No actionable issues found. ${summary}` }, record,
   ] : [
     { type: 'create_pull_request_review_comment', path: 'example.go', line: 42, body: '[P2] Concrete regression' },
     { type: 'submit_pull_request_review', event: 'COMMENT', body: `${summary}\n${marker(expected)}` },
@@ -154,8 +154,11 @@ test('incomplete or conflicting output cannot be published or checkpointed', () 
   incomplete.items.push({ type: 'report_incomplete', reason: 'Deadline reached' });
   assert.throws(() => validateOutput(incomplete, expected), /Incomplete/);
   const mixed = output();
-  mixed.items.push(output('findings').items[1]);
-  assert.throws(() => validateOutput(mixed, expected), /no public review/);
+  mixed.items.unshift(output('findings').items[0]);
+  assert.throws(() => validateOutput(mixed, expected), /cannot include inline findings/);
+  const noReview = output();
+  noReview.items.shift();
+  assert.throws(() => validateOutput(noReview, expected), /one non-empty COMMENT/);
   assert.throws(() => validateOutput({ items: [] }, expected), /Exactly one/);
 });
 
@@ -173,6 +176,9 @@ test('publication refuses approval events, empty review bodies, duplicate record
   const noInline = output('findings');
   noInline.items.shift();
   assert.throws(() => validateOutput(noInline, expected), /inline comments/);
+  const cleanApproval = output();
+  cleanApproval.items[0].event = 'APPROVE';
+  assert.throws(() => validateOutput(cleanApproval, expected), /COMMENT/);
 });
 
 test('trusted publication guard adds provenance to agent reviews without duplicating an existing marker', async () => {
@@ -227,12 +233,14 @@ test('findings are checkpointed only after a matching review is confirmed on Git
   assert.equal(api.state.reviewed[1].reviewUrl, published().html_url);
 });
 
-test('completed clean reviews persist without public comments and are not selected again', async () => {
+test('clean reviews are recorded only after a matching public review is confirmed', async () => {
   const api = new FakeGitHub();
+  await assert.rejects(checkpoint(api, api, snapshot(pr()), output(), { failed: '0', deferred: '0' }), /No matching published/);
+  assert.equal(api.writes.length, 0);
+  api.reviews[1] = [published()];
   await checkpoint(api, api, snapshot(pr()), output(), { failed: '0', deferred: '0' });
-  assert.equal(api.state.reviewed[1].reviewUrl, null);
+  assert.equal(api.state.reviewed[1].reviewUrl, published().html_url);
   assert.equal(await selectReview(api), null);
-  assert.deepEqual(api.reviews, {});
 });
 
 test('invalid persistent state and API errors fail visibly rather than becoming clean results', async () => {

@@ -213,7 +213,9 @@ AI-assisted. The trusted publication guard adds the snapshot provenance marker.
 Then call `record_review` once with outcome `findings` and an accurate validation
 summary.
 
-If there are no new actionable findings, do not submit any public review or
-inline comments. Call `noop` once with the scope, commits, checks and limitations,
-then `record_review` once with outcome `clean` and the same validation summary.
-A clean review does not guarantee correctness.
+If there are no new actionable findings, call `submit_pull_request_review` once
+with event `COMMENT` and no inline comments. State "No actionable issues found",
+identify the review as AI-assisted, and briefly report the scope, commits,
+checks actually run and material limitations. Do not approve the PR or imply
+that a clean review guarantees correctness. Then call `record_review` once with
+outcome `clean` and the validation summary.

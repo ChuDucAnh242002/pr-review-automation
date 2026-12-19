@@ -17,11 +17,15 @@ No workflow, setup PR, branch change, or webhook is required in that repository.
    Python 3.11 and Node.js 24 are provisioned.
 4. A separate publisher validates the output, author, open/draft/fork status,
    publishing identity and live head/base, then uses gh-aw's built-in handlers
-   to post inline findings and a single **AI-assisted COMMENT review**.
+   to post inline findings, when present, and a single **AI-assisted COMMENT
+   review**. A completed review without findings says no actionable issues were
+   found and summarizes its checks and limitations.
 5. A trusted checkpoint job records successful snapshots, including clean
    reviews, in `reviews.json` on this repository's `review-state` branch.
-   Clean reviews do not create public comments. Failed/incomplete reviews are
-   not marked reviewed; failed attempts rotate so they do not starve other PRs.
+   Clean reviews are checkpointed only after their public review is confirmed.
+   Failed/incomplete reviews are not marked reviewed; failed attempts rotate
+   so they do not starve other PRs. Previously recorded clean snapshots are not
+   retroactively commented on.
 
 Only one review runs at a time. A backlog can take several polling cycles.
 Selection includes base changes, not just new head commits. Obsolete reviews are

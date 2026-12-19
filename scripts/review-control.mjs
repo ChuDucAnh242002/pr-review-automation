@@ -171,13 +171,15 @@ export function validateOutput(output, expected) {
   const reviews = items.filter(item => item.type === 'submit_pull_request_review');
   const comments = items.filter(item => item.type === 'create_pull_request_review_comment');
   const noops = items.filter(item => item.type === 'noop');
-  if (record.outcome === 'clean') {
-    if (reviews.length || comments.length || noops.length !== 1) {
-      throw new Error('Clean reviews require one noop and no public review/comments');
-    }
-  } else if (reviews.length !== 1 || comments.length < 1 || comments.length > 10 || noops.length ||
+  if (reviews.length !== 1 || noops.length ||
       reviews[0].event !== 'COMMENT' || typeof reviews[0].body !== 'string' || !reviews[0].body.trim()) {
-    throw new Error('Findings require 1-10 inline comments and one non-empty COMMENT review');
+    throw new Error('Completed reviews require exactly one non-empty COMMENT review and no noop');
+  }
+  if (record.outcome === 'clean' && comments.length) {
+    throw new Error('Clean reviews cannot include inline findings');
+  }
+  if (record.outcome === 'findings' && (comments.length < 1 || comments.length > 10)) {
+    throw new Error('Findings require 1-10 inline comments');
   }
   return record;
 }
@@ -201,14 +203,10 @@ export async function checkpoint(stateApi, targetApi, expected, output, counts) 
     throw new Error('Publication failed, was deferred, or has no confirmed processing result');
   }
   assertCurrent(await targetApi.request(`repos/${TARGET}/pulls/${expected.number}`), expected);
-  let reviewUrl = null;
-  if (record.outcome === 'findings') {
-    const reviews = await targetApi.pages(`repos/${TARGET}/pulls/${expected.number}/reviews`);
-    const published = priorReview(reviews, expected);
-    if (!published) throw new Error('No matching published review was confirmed; not marking this snapshot reviewed');
-    reviewUrl = published.html_url;
-  }
-  await recordCompleted(stateApi, expected, reviewUrl);
+  const reviews = await targetApi.pages(`repos/${TARGET}/pulls/${expected.number}/reviews`);
+  const published = priorReview(reviews, expected);
+  if (!published) throw new Error('No matching published review was confirmed; not marking this snapshot reviewed');
+  await recordCompleted(stateApi, expected, published.html_url);
   return record;
 }
 
